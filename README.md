@@ -16,6 +16,12 @@ least-privilege read-only database role, a read-only transaction and a statement
 - Applies a row cap by rewriting the query.
 - Ships a red-team corpus and benchmark so you can measure it.
 
+## Install
+
+```bash
+pip install agent-sql-fence
+```
+
 ## Usage
 
 ```python
