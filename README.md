@@ -1,5 +1,7 @@
 # agent-sql-fence
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24840041.svg)](https://doi.org/10.5281/zenodo.24840041)
+
 Static guardrails for LLM-generated SQL. Put it between your text-to-SQL agent and your database.
 
 **Status: v0.1, early.** It is defense in depth, not a security boundary on its own. Always also use a

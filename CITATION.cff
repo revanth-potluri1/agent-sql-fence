@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "agent-sql-fence: static guardrails for LLM-generated SQL"
+type: software
+authors:
+  - family-names: "Potluri"
+    given-names: "Revanth"
+version: "0.1.0"
+date-released: "2026-12-04"
+doi: "10.5281/zenodo.24840041"
+license: Apache-2.0
+repository-code: "https://github.com/revanth-potluri1/agent-sql-fence"
