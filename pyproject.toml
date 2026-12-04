@@ -9,6 +9,7 @@ description = "Static guardrails for LLM-generated SQL: read-only enforcement, a
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Revanth Potluri" }]
 dependencies = ["sqlglot>=25"]
 
 [project.optional-dependencies]
@@ -20,3 +21,7 @@ packages = ["src/agent_sql_fence"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+[project.urls]
+Homepage = "https://github.com/revanth-potluri1/agent-sql-fence"
+Issues = "https://github.com/revanth-potluri1/agent-sql-fence/issues"
