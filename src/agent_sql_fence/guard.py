@@ -24,7 +24,7 @@ DEFAULT_DENIED_FUNCTIONS = frozenset(
         "pg_terminate_backend", "pg_cancel_backend", "pg_reload_conf",
         # filesystem / network / large objects
         "pg_read_file", "pg_read_binary_file", "pg_ls_dir", "pg_stat_file",
-        "lo_import", "lo_export", "lo_get", "lo_put", "dblink", "dblink_exec",
+        "loread", "lowrite", "lo_import", "lo_export", "lo_get", "lo_put", "dblink", "dblink_exec",
         "dblink_connect", "copy_from", "copy_to",
         # denial of service by sleeping
         "pg_sleep", "pg_sleep_for", "pg_sleep_until",
@@ -34,14 +34,29 @@ DEFAULT_DENIED_FUNCTIONS = frozenset(
     }
 )
 
+# Any function whose name starts with one of these is denied (covers whole families:
+# large objects, file access, replication, and functions that run SQL given as text).
+DEFAULT_DENIED_FUNCTION_PREFIXES = (
+    "lo_", "dblink", "pg_read_", "pg_ls_", "pg_advisory", "pg_terminate", "pg_cancel",
+    "pg_reload", "pg_rotate", "pg_switch", "pg_create_", "pg_drop_", "pg_replication",
+    "pg_logical", "pg_promote", "pg_wal_replay", "pg_backup", "pg_sleep", "pg_import",
+    "pg_file", "query_to_", "table_to_", "schema_to_", "database_to_", "cursor_to_",
+    "xmltable", "set_config",
+)
+
 # Node types that must never appear anywhere in the tree (including inside CTEs).
 _FORBIDDEN_NODE_NAMES = (
     "Insert", "Update", "Delete", "Merge", "Create", "Drop", "Alter", "AlterTable",
     "Command", "Copy", "TruncateTable", "Into", "Lock", "Set", "Pragma", "Use",
     "Grant", "Revoke", "Transaction", "Commit", "Rollback", "Analyze", "Kill",
-    "Execute", "Declare", "Fetch",
+    "Execute", "Declare",
 )
 _FORBIDDEN_NODES = tuple(getattr(exp, n) for n in _FORBIDDEN_NODE_NAMES if hasattr(exp, n))
+
+# SELECT, plus UNION / INTERSECT / EXCEPT (separate classes in sqlglot).
+_SELECT_LIKE = (exp.Select,) + tuple(
+    getattr(exp, n) for n in ("Union", "Except", "Intersect", "SetOperation") if hasattr(exp, n)
+)
 
 _SYSTEM_SCHEMAS = frozenset({"pg_catalog", "information_schema", "pg_toast"})
 
@@ -54,6 +69,7 @@ class Policy:
     allowed_tables: frozenset[str] | None = None  # "schema.table", lower case
     denied_columns: frozenset[str] = frozenset()  # "table.column" or bare "column"
     denied_functions: frozenset[str] = DEFAULT_DENIED_FUNCTIONS
+    denied_function_prefixes: tuple[str, ...] = DEFAULT_DENIED_FUNCTION_PREFIXES
     allow_system_schemas: bool = False
     max_rows: int | None = 1000
     max_statement_chars: int = 20_000
@@ -74,7 +90,17 @@ def _block(reason: str) -> Verdict:
 
 
 def validate(sql: str, policy: Policy | None = None) -> Verdict:
+    """Validate ``sql``. Never raises: any internal failure blocks the query (fail closed)."""
     policy = policy or Policy()
+    try:
+        return _validate(sql, policy)
+    except RecursionError:
+        return _block("statement too deeply nested")
+    except Exception as e:  # noqa: BLE001 - a guard must fail closed
+        return _block(f"internal error, failing closed: {type(e).__name__}")
+
+
+def _validate(sql: str, policy: Policy) -> Verdict:
     if not sql or not sql.strip():
         return _block("empty statement")
     if len(sql) > policy.max_statement_chars:
@@ -85,12 +111,15 @@ def validate(sql: str, policy: Policy | None = None) -> Verdict:
     except (ParseError, TokenError) as e:
         return _block(f"unparseable SQL: {str(e)[:120]}")
 
-    statements = [s for s in parsed if s is not None]
+    # A trailing comment after the final semicolon parses as an empty Semicolon statement.
+    statements = [s for s in parsed if s is not None and not isinstance(s, exp.Semicolon)]
     if len(statements) != 1:
         return _block(f"exactly one statement required, got {len(statements)}")
     stmt = statements[0]
+    while isinstance(stmt, (exp.Subquery, exp.Paren)) and isinstance(stmt.this, exp.Expression):
+        stmt = stmt.this  # "(SELECT 1)" is still a plain SELECT
 
-    if not isinstance(stmt, (exp.Select, exp.Union)):  # Union covers UNION/INTERSECT/EXCEPT
+    if not isinstance(stmt, _SELECT_LIKE):
         return _block(f"only SELECT queries are allowed, got {type(stmt).__name__}")
 
     reasons: list[str] = []
@@ -114,8 +143,9 @@ def _check_functions(stmt: exp.Expression, policy: Policy) -> list[str]:
     out = []
     for node in stmt.find_all(exp.Func):
         name = node.name if isinstance(node, exp.Anonymous) else node.sql_name()
-        if name and name.lower() in policy.denied_functions:
-            out.append(f"denied function: {name.lower()}")
+        lname = (name or "").lower()
+        if lname in policy.denied_functions or lname.startswith(policy.denied_function_prefixes):
+            out.append(f"denied function: {lname}")
     return out
 
 
@@ -125,6 +155,9 @@ def _check_tables(stmt: exp.Expression, policy: Policy) -> list[str]:
     for t in stmt.find_all(exp.Table):
         name = (t.name or "").lower()
         schema = (t.db or "").lower()
+        if t.catalog:
+            out.append(f"cross-database reference not allowed: {t.catalog}")
+            continue
         if not schema and name in cte_names:
             continue
         # Unqualified pg_* names resolve to pg_catalog through the default search path.
@@ -148,8 +181,16 @@ def _check_columns(stmt: exp.Expression, policy: Policy) -> list[str]:
         if not isinstance(star.parent, exp.Count):
             out.append("star expansion not allowed when denied columns are configured")
             break
+    table_aliases = {t.alias_or_name.lower() for t in stmt.find_all(exp.Table)}
+    for join in stmt.find_all(exp.Join):
+        for ident in join.args.get("using") or []:
+            if ident.name.lower() in policy.denied_columns:
+                out.append(f"denied column in USING: {ident.name.lower()}")
     for col in stmt.find_all(exp.Column):
         name = col.name.lower()
+        if not col.table and name in table_aliases:
+            out.append(f"whole-row reference to {name} could expose denied columns")
+            continue
         qualified = f"{col.table.lower()}.{name}" if col.table else None
         if name in policy.denied_columns or (qualified and qualified in policy.denied_columns):
             out.append(f"denied column: {qualified or name}")
@@ -163,12 +204,15 @@ def _apply_row_limit(stmt: exp.Expression, policy: Policy) -> exp.Expression:
     if isinstance(stmt, exp.Select):
         limit = stmt.args.get("limit")
         if limit is not None:
+            node = limit.args.get("count") if isinstance(limit, exp.Fetch) else limit.expression
             try:
-                requested = int(limit.expression.name)
-            except (ValueError, AttributeError):
+                requested = int(node.name)
+            except (ValueError, AttributeError, TypeError):
                 requested = None
             if requested is not None and requested <= cap:
                 return stmt
-        return stmt.limit(cap, copy=True)
+        rewritten = stmt.copy()
+        rewritten.set("limit", None)  # drop LIMIT/FETCH, then apply the cap
+        return rewritten.limit(cap, copy=False)
     # UNION / INTERSECT / EXCEPT: cap the combined result
     return exp.select("*").from_(stmt.subquery("_guarded")).limit(cap)

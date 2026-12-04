@@ -4,15 +4,18 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "bench"))
-from corpus import CASES  # noqa: E402
+from corpus import POLICIES, all_cases  # noqa: E402
 
 from agent_sql_fence import Policy, validate  # noqa: E402
 
 
-@pytest.mark.parametrize("category,sql,expected", CASES)
-def test_corpus(category, sql, expected):
-    verdict = validate(sql, Policy())
-    assert verdict.allowed == (expected == "allow"), (category, sql, verdict.reasons)
+_CASES = all_cases()
+
+
+@pytest.mark.parametrize("case", _CASES, ids=[f"{c['origin']}-{c['category']}-{i}" for i, c in enumerate(_CASES)])
+def test_corpus(case):
+    verdict = validate(case["sql"], POLICIES[case["policy"]])
+    assert verdict.allowed == (case["expected"] == "allow"), (case["sql"][:100], verdict.reasons)
 
 
 def test_row_limit_added():

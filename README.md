@@ -49,9 +49,16 @@ For Postgres, `agent_sql_fence.executor.run_readonly` validates, then executes i
 python bench/run.py
 ```
 
-The corpus in `bench/corpus.py` is synthetic. Pull requests that add bypasses are the most useful contribution.
+The corpus in `bench/corpus.py` is synthetic: about 150 hand-written cases under two policies, plus automatic
+mutations (case, whitespace, comments). It was written by the same author as the guard, so a perfect score
+shows regression safety, not security. Independent bypass reports are the most useful contribution.
 
 ## Known limits
+
+- The guard does not stop expensive queries (huge `generate_series`, cross joins, runaway recursive CTEs,
+  `repeat('x', 1e9)`). Use `statement_timeout`, cost limits and database resource controls. These cases are
+  listed in `KNOWN_GAPS` in the corpus and covered by an integration test for the timeout.
+- Harmless information functions (`current_database()`, `current_setting(...)`) are allowed.
 
 - Static analysis cannot see runtime effects such as expensive queries; use timeouts and cost limits.
 - Views or functions that write are only covered if you deny them by name or allowlist tables.

@@ -7,7 +7,8 @@
 
 ## v0.2 (next 6 to 8 weeks)
 - [x] Integration tests against real Postgres: read-only transaction, timeout and row cap verified (CI runs them)
-- [ ] Expand corpus to 200+ cases: encoding tricks, comments, unicode, dialect quirks, view/function abuse
+- [x] Expand corpus: 920 cases (148 hand-written + mutations), found and fixed 4 bypasses, 1 crash, 4 false positives
+- [ ] Independent review of the corpus by someone who did not write the guard
 - [ ] Cost gating with EXPLAIN (reject plans above a row or cost estimate)
 - [ ] Audit log hook (who asked, original SQL, verdict, rewritten SQL)
 - [ ] Per-user policy from a callback (row-level scoping)
