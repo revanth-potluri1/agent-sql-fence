@@ -3,10 +3,10 @@
 ## v0.1 (done locally)
 - [x] Core validator (single SELECT, forbidden constructs, functions, tables, columns, row cap)
 - [x] Red-team corpus (48 synthetic cases) and benchmark runner
-- [x] 58 unit tests
+- [x] 58 unit tests (64 with Postgres integration tests)
 
 ## v0.2 (next 6 to 8 weeks)
-- [ ] Integration tests against real Postgres (testcontainers): confirm read-only transaction and timeout hold
+- [x] Integration tests against real Postgres: read-only transaction, timeout and row cap verified (CI runs them)
 - [ ] Expand corpus to 200+ cases: encoding tricks, comments, unicode, dialect quirks, view/function abuse
 - [ ] Cost gating with EXPLAIN (reject plans above a row or cost estimate)
 - [ ] Audit log hook (who asked, original SQL, verdict, rewritten SQL)

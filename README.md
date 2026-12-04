@@ -1,5 +1,6 @@
 # agent-sql-fence
 
+[![CI](https://github.com/revanth-potluri1/agent-sql-fence/actions/workflows/ci.yml/badge.svg)](https://github.com/revanth-potluri1/agent-sql-fence/actions/workflows/ci.yml)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24840041.svg)](https://doi.org/10.5281/zenodo.24840041)
 
 Static guardrails for LLM-generated SQL. Put it between your text-to-SQL agent and your database.
@@ -55,7 +56,7 @@ The corpus in `bench/corpus.py` is synthetic. Pull requests that add bypasses ar
 - Static analysis cannot see runtime effects such as expensive queries; use timeouts and cost limits.
 - Views or functions that write are only covered if you deny them by name or allowlist tables.
 - Dialect support is Postgres-first. Other dialects are untested.
-- Integration tests against a live database are not written yet.
+- Integration tests run against PostgreSQL only; other databases are untested.
 
 ## License
 

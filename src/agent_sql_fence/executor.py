@@ -1,8 +1,8 @@
 """Run guarded SQL inside a read-only transaction with a statement timeout.
 
 Requires ``psycopg`` (v3), installed with ``pip install agent-sql-fence[postgres]``.
-NOTE: this module has not yet been covered by integration tests against a live
-database; see docs/ROADMAP.md.
+Covered by integration tests against a live PostgreSQL server
+(tests/test_postgres_integration.py).
 """
 from __future__ import annotations
 
