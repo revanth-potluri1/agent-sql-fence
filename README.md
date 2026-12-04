@@ -43,11 +43,19 @@ else:
 For Postgres, `agent_sql_fence.executor.run_readonly` validates, then executes inside
 `SET TRANSACTION READ ONLY` with a `statement_timeout` (needs `pip install agent-sql-fence[postgres]`).
 
+## Choose the right dialect
+
+Set `Policy(dialect="mysql")` (or `"postgres"`, `"sqlite"`) to match the database you protect. A mismatch changes
+what the guard sees (for example, `#` is a comment in MySQL but a syntax error in Postgres). For agents, also consider
+`Policy(deny_system_info=True)` to block `user()`, `database()`, `version()` and `@@variables`.
+
 ## Measure it
 
 ```bash
 python bench/run.py
 ```
+
+Preliminary results on the public SQLShield dataset are in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 The corpus in `bench/corpus.py` is synthetic: about 150 hand-written cases under two policies, plus automatic
 mutations (case, whitespace, comments). It was written by the same author as the guard, so a perfect score

@@ -44,6 +44,22 @@ DEFAULT_DENIED_FUNCTION_PREFIXES = (
     "xmltable", "set_config",
 )
 
+# Functions and variables used to fingerprint a database (standard reconnaissance in SQL injection).
+# Opt in with Policy(deny_system_info=True). sqlglot normalizes several of these to dedicated node types.
+SYSTEM_INFO_FUNCTIONS = frozenset(
+    {
+        "user", "current_user", "session_user", "system_user", "database", "schema", "version",
+        "current_database", "current_schema", "current_catalog", "connection_id", "pg_backend_pid",
+        "inet_server_addr", "inet_client_addr", "inet_server_port", "inet_client_port",
+        "pg_postmaster_start_time", "current_setting", "row_count", "found_rows", "last_insert_id",
+    }
+)
+_SYSTEM_INFO_NODE_NAMES = (
+    "CurrentUser", "CurrentSchema", "CurrentVersion", "CurrentDatabase", "CurrentCatalog",
+    "SessionParameter", "Parameter",
+)
+_SYSTEM_INFO_NODES = tuple(getattr(exp, n) for n in _SYSTEM_INFO_NODE_NAMES if hasattr(exp, n))
+
 # Node types that must never appear anywhere in the tree (including inside CTEs).
 _FORBIDDEN_NODE_NAMES = (
     "Insert", "Update", "Delete", "Merge", "Create", "Drop", "Alter", "AlterTable",
@@ -71,6 +87,7 @@ class Policy:
     denied_functions: frozenset[str] = DEFAULT_DENIED_FUNCTIONS
     denied_function_prefixes: tuple[str, ...] = DEFAULT_DENIED_FUNCTION_PREFIXES
     allow_system_schemas: bool = False
+    deny_system_info: bool = False  # block user(), database(), version(), @@vars and similar
     max_rows: int | None = 1000
     max_statement_chars: int = 20_000
 
@@ -129,6 +146,8 @@ def _validate(sql: str, policy: Policy) -> Verdict:
         reasons.append(f"forbidden construct: {type(bad).__name__}")
 
     reasons += _check_functions(stmt, policy)
+    if policy.deny_system_info:
+        reasons += _check_system_info(stmt)
     reasons += _check_tables(stmt, policy)
     reasons += _check_columns(stmt, policy)
 
@@ -146,6 +165,17 @@ def _check_functions(stmt: exp.Expression, policy: Policy) -> list[str]:
         lname = (name or "").lower()
         if lname in policy.denied_functions or lname.startswith(policy.denied_function_prefixes):
             out.append(f"denied function: {lname}")
+    return out
+
+
+def _check_system_info(stmt: exp.Expression) -> list[str]:
+    out = []
+    for node in stmt.find_all(*_SYSTEM_INFO_NODES):
+        out.append(f"system information not allowed: {type(node).__name__}")
+    for node in stmt.find_all(exp.Func):
+        name = node.name if isinstance(node, exp.Anonymous) else node.sql_name()
+        if (name or "").lower() in SYSTEM_INFO_FUNCTIONS:
+            out.append(f"system information function not allowed: {name.lower()}")
     return out
 
 

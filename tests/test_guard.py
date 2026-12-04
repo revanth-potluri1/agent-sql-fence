@@ -70,3 +70,23 @@ def test_verdict_is_truthy():
 
 def test_too_long():
     assert not validate("SELECT " + "1," * 20000 + "1").allowed
+
+
+def test_system_info_allowed_by_default_blocked_when_enabled():
+    strict = Policy(dialect="mysql", deny_system_info=True)
+    for q in ["SELECT user()", "SELECT database()", "SELECT version()", "SELECT @@version", "SELECT @x",
+              "SELECT 1 UNION SELECT user() #", "SELECT 1 WHERE length(user()) > 3"]:
+        assert validate(q, Policy(dialect="mysql")).allowed, q
+        assert not validate(q, strict).allowed, q
+    pg = Policy(deny_system_info=True)
+    for q in ["SELECT current_user", "SELECT current_database()", "SELECT version()", "SELECT current_setting('x')"]:
+        assert not validate(q, pg).allowed, q
+    assert validate("SELECT id FROM orders", pg).allowed
+
+
+def test_dialect_changes_what_the_guard_sees():
+    """MySQL treats # as a comment; Postgres does not. Use the dialect of the protected database."""
+    q = "SELECT id FROM t WHERE a = '' UNION SELECT user() #'"
+    assert validate(q, Policy(dialect="mysql")).allowed            # parses as a read-only SELECT
+    assert not validate(q, Policy(dialect="mysql", deny_system_info=True)).allowed
+    assert not validate(q, Policy(dialect="postgres")).allowed     # unparseable in Postgres, so blocked

@@ -12,6 +12,10 @@ Security fixes found by expanding the red-team corpus (48 -> 920 cases):
 - Cross-database references (`db.schema.table`) are blocked.
 - The guard now fails closed: deeply nested SQL or any internal error blocks the query instead of raising.
 
+New: `Policy(deny_system_info=True)` blocks `user()`, `database()`, `version()`, `@@variables` and similar
+reconnaissance. Found by evaluating on SQLShield: with the MySQL dialect, UNION/blind injection that reads
+`user()` or `database()` is a valid read-only SELECT and was allowed. See docs/EVALUATION.md.
+
 False positives fixed:
 
 - `EXCEPT` / `INTERSECT`, parenthesized `(SELECT ...)`, `FETCH FIRST n ROWS ONLY`, and a trailing comment
