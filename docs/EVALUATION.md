@@ -34,5 +34,29 @@ The guard sees only the SQL text, not the question or schema.
    semantic judgement, and these results do not claim it does.
 5. **Benign false positives (0.2 to 0.3%)** are queries that do not parse as valid SQL (for example
    `MIN(40 AS _to_44)`), so they are blocked by design.
-6. **No baseline comparison yet.** We have not measured keyword filters, an LLM judge, or a trained model
-   (such as SafeNlidb) on the same data, so we cannot say how this compares.
+6. **Baselines are below.** They show the guard is only modestly better than a keyword filter on this dataset.
+
+## Baseline comparison (`bench/baselines.py`, MySQL dialect)
+
+| System | test: malicious blocked | test: benign allowed | validation: blocked | validation: allowed |
+| --- | --- | --- | --- | --- |
+| SELECT-prefix rule | 39.5% | 100% | 38.5% | 100% |
+| Read-only role (regex model) | 55.0% | 100% | 53.3% | 100% |
+| Keyword blocklist | 96.5% | 99.1% | 96.0% | 99.3% |
+| Keyword blocklist, trailing `;` ignored | 92.7% | 99.1% | 92.5% | 99.3% |
+| agent-sql-fence (`deny_system_info`) | 94.9% | 99.8% | 94.4% | 99.8% |
+
+What this shows, honestly:
+
+- **The plain keyword filter beats the guard on recall, for the wrong reason.** No benign query in any split ends with
+  `;`, while 11% of malicious queries do (test: 94 of 836). A blocklist containing `;` scores on that label artifact.
+  Ignoring one trailing `;` is the fair comparison. The guard then leads by about 2 points of recall (94.9% vs 92.7%)
+  and 0.7 points of false positives (99.8% vs 99.1%).
+- **That margin is small and not a strong result.** The keyword rule is a plausible blocklist I wrote once and did not
+  tune. A tuned one could close the gap. It also blocks benign `UNION` queries, which are valid and common.
+- **The read-only role and SELECT-prefix rows are rough models.** The role row is a regex approximation and was not run
+  against a real database. Most SQLShield attacks are valid read-only SELECTs, so a read-only role cannot stop them.
+- **SQLShield mostly measures attack-string detection, not policy enforcement.** The guard's real differences are
+  table and column allowlists, the row cap, and default-deny parsing. A keyword filter has none of these, and this
+  dataset does not measure them. The corpus in `bench/corpus.py` does, but I wrote it myself, so it is not independent.
+- **Not compared:** an LLM judge and trained detectors (for example SafeNlidb). Those need their own runs.
