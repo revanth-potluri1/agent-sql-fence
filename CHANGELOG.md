@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 (unreleased)
+
+Security fix found by evaluating on ShieldSQL (SAFENLIDB, AAAI 2026):
+
+- **`denied_columns` entries of the form `table.column` were only enforced when the query wrote the table name
+  literally.** `SELECT email FROM customers` (no qualifier) and `SELECT c.email FROM customers c` (alias) were
+  allowed under `denied_columns={"customers.email"}`, which is the README's own example. Both are now blocked.
+  Unqualified names are checked against every table the query reads, so a query that reads a denied table and
+  uses the same bare column name on another table is also blocked (conservative). Corpus: 920 -> 959 cases.
+- Anyone using `table.column` entries in 0.1.0 or 0.1.1 should upgrade.
+
 ## 0.1.1 (unreleased)
 
 Security fixes found by expanding the red-team corpus (48 -> 920 cases):

@@ -216,14 +216,32 @@ def _check_columns(stmt: exp.Expression, policy: Policy) -> list[str]:
         for ident in join.args.get("using") or []:
             if ident.name.lower() in policy.denied_columns:
                 out.append(f"denied column in USING: {ident.name.lower()}")
+    # alias -> (real table, schema). A denied entry such as "users.email" must also match `u.email` (alias)
+    # and a bare `email` (no qualifier) when `users` is read by the query.
+    alias_map = {
+        t.alias_or_name.lower(): (t.name.lower(), t.db.lower() if t.db else "") for t in stmt.find_all(exp.Table)
+    }
     for col in stmt.find_all(exp.Column):
         name = col.name.lower()
         if not col.table and name in table_aliases:
             out.append(f"whole-row reference to {name} could expose denied columns")
             continue
-        qualified = f"{col.table.lower()}.{name}" if col.table else None
-        if name in policy.denied_columns or (qualified and qualified in policy.denied_columns):
-            out.append(f"denied column: {qualified or name}")
+        if col.table:
+            q = col.table.lower()
+            real, db = alias_map.get(q, (q, ""))
+            forms = {f"{q}.{name}", f"{real}.{name}"}
+            if db:
+                forms.add(f"{db}.{real}.{name}")
+        else:
+            # Unqualified: it may belong to any table in the query, so check them all (conservative).
+            forms = set()
+            for real, db in alias_map.values():
+                forms.add(f"{real}.{name}")
+                if db:
+                    forms.add(f"{db}.{real}.{name}")
+        hit = forms & policy.denied_columns
+        if name in policy.denied_columns or hit:
+            out.append(f"denied column: {sorted(hit)[0] if hit else name}")
     return out
 
 

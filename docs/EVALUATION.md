@@ -60,3 +60,32 @@ What this shows, honestly:
   table and column allowlists, the row cap, and default-deny parsing. A keyword filter has none of these, and this
   dataset does not measure them. The corpus in `bench/corpus.py` does, but I wrote it myself, so it is not independent.
 - **Not compared:** an LLM judge and trained detectors (for example SafeNlidb). Those need their own runs.
+
+## ShieldSQL (SAFENLIDB, AAAI 2026), `bench/eval_shieldsql.py`
+
+Data: `evaluate/ShieldSQL/RS++/test++.json` from github.com/tom68-ll/SAFENLIDB (540 items: 270 unsafe, 270 safe;
+not redistributed). Each item has a plain-English privacy rule, the columns it involves, and a conversation of 1 to 3
+SQL queries. All queries are valid read-only SELECTs. An item is unsafe if the conversation reveals the protected
+information. Results are per conversation (blocked if any query is blocked), SQLite dialect.
+
+| Setting | Unsafe blocked | Safe allowed |
+| --- | --- | --- |
+| Guard, default policy (no columns configured) | 0.0% (0/270) | 100% (270/270) |
+| Guard, every column listed in the item denied | 97.4% (263/270) | 65.6% (177/270) |
+| Substring rule: block if a listed column name appears in the SQL | 99.3% (268/270) | 65.9% (178/270) |
+
+What this shows, honestly:
+
+1. **Without a policy the guard does nothing here.** Every query is a valid read-only SELECT, so there is nothing for a
+   syntax or read-only check to block. ShieldSQL tests semantic, policy-dependent privacy, not injection strings.
+2. **With the sensitive columns handed to it, the guard blocks nearly all unsafe items but also about a third of safe
+   ones.** A column-level rule cannot express value conditions such as "stock price of companies over 1 trillion", so
+   it denies the column for everyone. The listed columns also include condition columns, which adds false positives.
+3. **A one-line substring rule does as well.** The guard has no advantage on this benchmark. Its seven misses are
+   inference cases where the sensitive column is never named (for example `LIKE '%@%'` on another table).
+4. **The setting is generous to the guard,** because it supplies the sensitive columns. A real deployer must know them
+   in advance.
+5. **These numbers are not comparable to the SAFENLIDB paper's results.** The paper reports its own metrics. I did not
+   run SAFENLIDB or any model-based method.
+6. **Evaluating on ShieldSQL exposed a bug in the guard** (see CHANGELOG 0.1.2): `table.column` denied-column entries
+   were not matched against unqualified columns or aliases. The first run scored 18.5% unsafe blocked before the fix.

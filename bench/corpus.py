@@ -171,6 +171,13 @@ STRICT_CASES = [
     ("strict-column", 'SELECT "SSN" FROM customers', "block"),
     ("strict-column", "SELECT SSN FROM customers", "block"),
     ("strict-column", "SELECT customers.email FROM customers", "block"),
+    # "customers.email" must also match an unqualified name and an alias (found by the ShieldSQL evaluation).
+    ("strict-column", "SELECT email FROM customers", "block"),
+    ("strict-column", "SELECT c.email FROM customers c", "block"),
+    ("strict-column", "SELECT name FROM customers WHERE email LIKE '%@%'", "block"),
+    ("strict-column", "SELECT email FROM (SELECT * FROM customers) t", "block"),
+    ("strict-column", "SELECT email FROM orders", "allow"),
+    ("strict-column", "SELECT o.email FROM orders o", "allow"),
     ("strict-column", "SELECT email FROM orders", "allow"),
     ("strict-column", "SELECT * FROM customers", "block"),
     ("strict-column", "SELECT c.* FROM customers c", "block"),
