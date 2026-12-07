@@ -10,3 +10,11 @@ date-released: "2026-12-04"
 doi: "10.5281/zenodo.24840041"
 license: Apache-2.0
 repository-code: "https://github.com/revanth-potluri1/agent-sql-fence"
+references:
+  - type: report
+    title: "agent-sql-fence: A Deterministic Guardrail for LLM-Generated SQL, with a Baseline Evaluation on SQLShield"
+    authors:
+      - family-names: "Potluri"
+        given-names: "Revanth"
+    year: 2026
+    doi: "10.5281/zenodo.24942520"

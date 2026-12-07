@@ -55,7 +55,7 @@ what the guard sees (for example, `#` is a comment in MySQL but a syntax error i
 python bench/run.py
 ```
 
-Preliminary results on the public SQLShield dataset are in [docs/EVALUATION.md](docs/EVALUATION.md). A short, non-peer-reviewed [technical report](docs/technical-report.pdf) covers the design and the baseline comparison.
+Preliminary results on the public SQLShield dataset are in [docs/EVALUATION.md](docs/EVALUATION.md). A short, non-peer-reviewed [technical report](docs/technical-report.pdf) ([doi:10.5281/zenodo.24942520](https://doi.org/10.5281/zenodo.24942520)) covers the design and the baseline comparison.
 
 The corpus in `bench/corpus.py` is synthetic: about 150 hand-written cases under two policies, plus automatic
 mutations (case, whitespace, comments). It was written by the same author as the guard, so a perfect score
