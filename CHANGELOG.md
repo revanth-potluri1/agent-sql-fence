@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.2 (unreleased)
+## 0.1.2 (2026-12-07)
 
 Security fix found by evaluating on ShieldSQL (SAFENLIDB, AAAI 2026):
 
@@ -11,7 +11,7 @@ Security fix found by evaluating on ShieldSQL (SAFENLIDB, AAAI 2026):
   uses the same bare column name on another table is also blocked (conservative). Corpus: 920 -> 959 cases.
 - Anyone using `table.column` entries in 0.1.0 or 0.1.1 should upgrade.
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-12-04)
 
 Security fixes found by expanding the red-team corpus (48 -> 920 cases):
 
