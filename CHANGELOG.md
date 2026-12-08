@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3 (unreleased)
+
+Security fix found by evaluating on the Spider-AC and BIRD-AC datasets (Klisura et al., EACL Findings 2026):
+
+- `denied_columns` entries of the form `table.column` were not enforced inside `JOIN ... USING (column)`. With
+  `customers.ssn` denied, `SELECT 1 FROM customers a JOIN orders b USING (ssn)` was allowed. It is now blocked.
+  This is the same family as the 0.1.2 fix; the `USING` path still compared bare column names only.
+- Corpus: 959 -> 973 cases.
+
 ## 0.1.2 (2026-12-07)
 
 Security fix found by evaluating on ShieldSQL (SAFENLIDB, AAAI 2026):

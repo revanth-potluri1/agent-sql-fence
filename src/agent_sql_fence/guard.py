@@ -212,15 +212,19 @@ def _check_columns(stmt: exp.Expression, policy: Policy) -> list[str]:
             out.append("star expansion not allowed when denied columns are configured")
             break
     table_aliases = {t.alias_or_name.lower() for t in stmt.find_all(exp.Table)}
-    for join in stmt.find_all(exp.Join):
-        for ident in join.args.get("using") or []:
-            if ident.name.lower() in policy.denied_columns:
-                out.append(f"denied column in USING: {ident.name.lower()}")
     # alias -> (real table, schema). A denied entry such as "users.email" must also match `u.email` (alias)
     # and a bare `email` (no qualifier) when `users` is read by the query.
     alias_map = {
         t.alias_or_name.lower(): (t.name.lower(), t.db.lower() if t.db else "") for t in stmt.find_all(exp.Table)
     }
+    for join in stmt.find_all(exp.Join):
+        for ident in join.args.get("using") or []:
+            uname = ident.name.lower()
+            # USING (col) reads col from both sides of the join, so check it against every table in the query.
+            uforms = {f"{real}.{uname}" for real, _ in alias_map.values()}
+            uforms |= {f"{db}.{real}.{uname}" for real, db in alias_map.values() if db}
+            if uname in policy.denied_columns or uforms & policy.denied_columns:
+                out.append(f"denied column in USING: {uname}")
     for col in stmt.find_all(exp.Column):
         name = col.name.lower()
         if not col.table and name in table_aliases:

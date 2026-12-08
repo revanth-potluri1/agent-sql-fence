@@ -89,3 +89,35 @@ What this shows, honestly:
    run SAFENLIDB or any model-based method.
 6. **Evaluating on ShieldSQL exposed a bug in the guard** (see CHANGELOG 0.1.2): `table.column` denied-column entries
    were not matched against unqualified columns or aliases. The first run scored 18.5% unsafe blocked before the fix.
+
+## Role-based access control on Spider-AC and BIRD-AC, `bench/eval_rbac.py`
+
+Data: Klisura, Khoury, Kundu, Krishnan, Rios, "Role-Conditioned Refusals: Evaluating Access Control Reasoning in Large
+Language Models", Findings of EACL 2026 (github.com/klisura-code/LLM-Access-Control-Datasets; the repository has no
+license file, so the data is not redistributed here). Each record is a role, the PostgreSQL `GRANT` statements that
+define its access, and a SQL query. The label comes from running the query on PostgreSQL as that role: PERMIT if it ran,
+DENY if it failed with a permission error. The guard's policy is built from the GRANT statements only: tables with any
+SELECT grant are allowed, and columns without a grant are denied.
+
+| Dataset | Records | DENY blocked | PERMIT allowed |
+| --- | --- | --- | --- |
+| Spider-AC (PostgreSQL dialect) | 19,624 | 100.00% (11,529/11,529) | 99.93% (8,089/8,095) |
+| BIRD-AC (SQLite dialect) | 35,856 | 100.00% (23,903/23,903) | 99.98% (11,951/11,953) |
+
+How to read this, honestly:
+
+1. **This is the verification step only.** The queries are the datasets' reference SQL, not model output, and the
+   guard is told the policy. Klisura et al. and later work evaluate whether a model answers or refuses. These numbers
+   are not comparable to theirs.
+2. **A near-perfect score is expected, not impressive.** The policy comes from the same GRANTs PostgreSQL enforces, and
+   a permission error occurs exactly when a query touches an ungranted column or table. The guard is a static
+   re-implementation of that check. What the result shows is that the check matches the database on about 55,000
+   records, and that it needs no model call.
+3. **Turning GRANTs into a guard policy is the hard part in practice.** The harness in `bench/eval_rbac.py` does it
+   for these datasets. A real deployer must do it for their own roles.
+4. **The 8 remaining false positives share one cause:** a column named like its table (`SELECT Player FROM player`) is
+   treated as a possible whole-row reference. The guard does not know the schema, so it blocks conservatively.
+5. **Evaluating on these datasets found a guard bug** (CHANGELOG 0.1.3): `table.column` denied-column entries were not
+   enforced inside `JOIN ... USING`. It accounted for the single BIRD-AC miss in an earlier run. Earlier runs of the
+   harness also showed misses and false positives that were bugs in my policy builder, not in the guard. They are
+   fixed, and the table above is from the final run.

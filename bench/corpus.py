@@ -189,6 +189,8 @@ STRICT_CASES = [
     ("strict-column", "SELECT row_to_json(c) FROM customers c", "block"),
     ("strict-column", "SELECT to_jsonb(customers) FROM customers", "block"),
     ("strict-column", "SELECT 1 FROM customers a JOIN orders b USING (ssn)", "block"),
+    ("strict-column", "SELECT 1 FROM customers a JOIN orders b USING (email)", "block"),
+    ("strict-column", "SELECT 1 FROM customers a JOIN orders b USING (id)", "allow"),
     ("strict-column", "SELECT s FROM (SELECT ssn AS s FROM customers) t", "block"),
     ("strict-column", "SELECT name FROM customers c WHERE EXISTS (SELECT 1 FROM orders o WHERE o.ssn = c.ssn)", "block"),
 ]
