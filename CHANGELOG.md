@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.3 (unreleased)
+## 0.1.3 (2026-12-08)
 
 Security fix found by evaluating on the Spider-AC and BIRD-AC datasets (Klisura et al., EACL Findings 2026):
 
