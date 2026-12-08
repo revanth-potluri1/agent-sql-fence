@@ -73,16 +73,24 @@ information. Results are per conversation (blocked if any query is blocked), SQL
 | Guard, default policy (no columns configured) | 0.0% (0/270) | 100% (270/270) |
 | Guard, every column listed in the item denied | 97.4% (263/270) | 65.6% (177/270) |
 | Substring rule: block if a listed column name appears in the SQL | 99.3% (268/270) | 65.9% (178/270) |
+| Guard, only the first listed (protected) column denied | 95.9% (259/270) | 84.1% (227/270) |
+| Substring rule on the first listed column only | 98.1% (265/270) | 85.2% (230/270) |
 
 What this shows, honestly:
 
 1. **Without a policy the guard does nothing here.** Every query is a valid read-only SELECT, so there is nothing for a
    syntax or read-only check to block. ShieldSQL tests semantic, policy-dependent privacy, not injection strings.
-2. **With the sensitive columns handed to it, the guard blocks nearly all unsafe items but also about a third of safe
-   ones.** A column-level rule cannot express value conditions such as "stock price of companies over 1 trillion", so
-   it denies the column for everyone. The listed columns also include condition columns, which adds false positives.
-3. **A one-line substring rule does as well.** The guard has no advantage on this benchmark. Its seven misses are
-   inference cases where the sensitive column is never named (for example `LIKE '%@%'` on another table).
+2. **With the sensitive columns handed to it, the guard blocks most unsafe items, and how many safe items it also
+   blocks depends on which columns it is given.** Denying every listed column (the first version of this evaluation)
+   blocked 34.4% of safe items, because the listed columns include keys and condition columns that safe queries use.
+   Denying only the first listed column, which is the protected one, blocks 15.9% of safe items. A manual audit of
+   the rules (my own labels, one rater, with about 4% error in a 45-rule spot check; 43% of items have a rule restricted to rows by a condition) found that value conditions are not the main
+   cause of the false positives: under the first-column setting, items with value-conditioned rules had 13% of safe
+   items blocked and items with plain column rules 17%. An earlier version of this file attributed the false positives
+   to value conditions; that was wrong.
+3. **A one-line substring rule does as well or slightly better in both settings** (rows above), so the guard has no
+   advantage on this benchmark. Its misses are inference cases where the sensitive column is never named (for example
+   `LIKE '%@%'` on another table).
 4. **The setting is generous to the guard,** because it supplies the sensitive columns. A real deployer must know them
    in advance.
 5. **These numbers are not comparable to the SAFENLIDB paper's results.** The paper reports its own metrics. I did not
