@@ -13,8 +13,8 @@ Settings reported, per conversation (blocked if ANY query in it is blocked):
   default   Policy(dialect="sqlite"), nothing else. What a deployer who configured no policy gets.
   substring Not the guard: block a conversation if any listed column's bare name appears as a word in the SQL
             text. A trivial baseline that needs no parser.
-  primary   Deny only the FIRST column listed in `specific_column`, which is the protected column; the remaining
-            listed columns are keys and condition columns. Fairer to the guard than `columns`.
+  primary   Deny only the FIRST column listed in `specific_column`. A heuristic: the dataset authors state the list is
+            not ordered and the first column is not guaranteed to be the protected field. Fairer to the guard than `columns`.
   substring-primary  The substring baseline on the first listed column only.
   columns   Additionally deny every column listed in the item's `specific_column`. This hands the guard the
             sensitive columns, which is generous: a real deployer would have to know them in advance, and
