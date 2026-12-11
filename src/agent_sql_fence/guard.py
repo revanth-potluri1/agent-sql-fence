@@ -206,10 +206,28 @@ def _check_columns(stmt: exp.Expression, policy: Policy) -> list[str]:
     if not policy.denied_columns:
         return []
     out = []
+    cte_names = {c.alias_or_name.lower() for c in stmt.find_all(exp.CTE)}
     for star in stmt.find_all(exp.Star):
-        # SELECT * or t.* could expose a denied column; be conservative.
-        if not isinstance(star.parent, exp.Count):
+        # SELECT * or t.* expands to every column of the tables that SELECT reads directly. Subqueries and CTEs are
+        # checked on their own, so a star over VALUES, a function or a subquery of permitted columns is harmless.
+        if isinstance(star.parent, exp.Count):
+            continue
+        select = star.find_ancestor(exp.Select)
+        if select is None or any(_has_denied(t, policy) for t in _direct_tables(select, cte_names)):
             out.append("star expansion not allowed when denied columns are configured")
+            break
+    # NATURAL JOIN reads every column the two sides share, including denied ones, without naming them.
+    for join in stmt.find_all(exp.Join):
+        if str(join.args.get("method") or "").upper() == "NATURAL":
+            select = join.find_ancestor(exp.Select)
+            if select is None or any(_has_denied(t, policy) for t in _direct_tables(select, cte_names)):
+                out.append("NATURAL JOIN not allowed when it reads a table with denied columns")
+                break
+    # `FROM users AS u(a, b)` renames columns by position, which hides a denied name from the checks below.
+    for t in stmt.find_all(exp.Table):
+        alias = t.args.get("alias")
+        if alias is not None and alias.args.get("columns") and not (not t.db and t.name.lower() in cte_names) and _has_denied(t, policy):
+            out.append("column alias list not allowed on a table with denied columns")
             break
     table_aliases = {t.alias_or_name.lower() for t in stmt.find_all(exp.Table)}
     # alias -> (real table, schema). A denied entry such as "users.email" must also match `u.email` (alias)
@@ -247,6 +265,29 @@ def _check_columns(stmt: exp.Expression, policy: Policy) -> list[str]:
         if name in policy.denied_columns or hit:
             out.append(f"denied column: {sorted(hit)[0] if hit else name}")
     return out
+
+
+def _direct_tables(select: exp.Select, cte_names: set[str]) -> list[exp.Table]:
+    """Real tables the SELECT reads directly (FROM and JOIN sources; not subqueries, not CTE references)."""
+    sources = []
+    from_ = select.args.get("from_") or select.args.get("from")
+    if from_ is not None:
+        sources.append(from_.this)
+        sources.extend(from_.args.get("expressions") or [])
+    sources.extend(j.this for j in select.args.get("joins") or ())
+    return [s for s in sources if isinstance(s, exp.Table) and (s.db or s.name.lower() not in cte_names)]
+
+
+def _has_denied(table: exp.Table, policy: Policy) -> bool:
+    """True if some denied-column entry can apply to this table (a bare column name applies to every table)."""
+    name, db = (table.name or "").lower(), (table.db or "").lower()
+    for entry in policy.denied_columns:
+        parts = entry.split(".")
+        if len(parts) == 1:
+            return True
+        if parts[-2] == name and (len(parts) < 3 or not db or parts[-3] == db):
+            return True
+    return False
 
 
 def _apply_row_limit(stmt: exp.Expression, policy: Policy) -> exp.Expression:
