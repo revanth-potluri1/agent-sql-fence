@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.4 (2026-12-11)
+
+Three security fixes found by differential testing: random queries were judged both by this guard and by PostgreSQL's own
+permission check (`EXPLAIN` run as a role that may not read some columns), and every query PostgreSQL denied but the guard
+allowed was investigated. If you use `denied_columns`, please upgrade; all three gaps exist in earlier versions.
+
+- **A table alias reused for different tables in different scopes hid a denied column.** With `users.email` denied,
+  `SELECT t.email FROM users t UNION SELECT t.id FROM orders t` was allowed, because only the last table bound to `t` was
+  remembered. Every binding of an alias is now checked (the same applies to unqualified names and `JOIN ... USING`).
+- **`NATURAL JOIN` was allowed on tables with denied columns.** It reads every column the two sides share, including denied
+  ones, without naming them. It is now blocked when a table the SELECT reads has a denied column.
+- **Column alias lists were allowed on tables with denied columns.** `SELECT b FROM users AS x(a, b)` renames columns by
+  position, which hid the denied name from the checks. It is now blocked on such tables.
+- False positive fixed: a star over `VALUES`, a table function or a subquery of permitted columns is no longer blocked as a
+  star expansion; a star is checked against the tables its own SELECT reads (subqueries and CTEs are checked on their own).
+- Known, deliberate over-blocking, because the guard has no column order or types: `NATURAL JOIN` and alias lists on a
+  table with a denied column are blocked even if the renamed or shared columns are readable. See docs/FIDELITY.md.
+- Tests: 997 -> 1,021.
+
 ## 0.1.3 (2026-12-08)
 
 Security fix found by evaluating on the Spider-AC and BIRD-AC datasets (Klisura et al., EACL Findings 2026):
