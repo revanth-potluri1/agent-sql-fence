@@ -49,3 +49,19 @@ def test_bare_denied_name_applies_to_every_table():
     p = Policy(dialect="postgres", denied_columns=frozenset({"email"}), max_rows=None)
     assert not validate("SELECT * FROM anything", p).allowed
     assert not validate("SELECT 1 FROM a NATURAL JOIN b", p).allowed
+
+
+# An alias bound to different tables in different scopes must not hide a denied column (found by the fuzzer).
+@pytest.mark.parametrize("sql", [
+    "SELECT t.email FROM users t UNION SELECT t.id FROM orders t",
+    "SELECT email FROM users t UNION SELECT id FROM orders t",
+    "SELECT t.id FROM orders t UNION SELECT t.email FROM users t",
+    "SELECT 1 FROM orders t WHERE EXISTS (SELECT 1 FROM users t WHERE t.email = 'x')",
+    "WITH a AS (SELECT t.email FROM users t) SELECT t.id FROM orders t",
+])
+def test_alias_reused_across_scopes_cannot_hide_a_denied_column(sql):
+    assert not validate(sql, P).allowed
+
+
+def test_alias_reuse_without_a_denied_column_is_still_allowed():
+    assert validate("SELECT t.id FROM orders t UNION SELECT t.id FROM users t", P).allowed
